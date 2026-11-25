@@ -1,0 +1,88 @@
+# 9front-clang — Log
+
+## Part 1: the target (2026-11-25)
+
+Goal: clang and lld for 9front (amd64, 386, arm64), cross and native, with
+LLVM's own runtime (compiler-rt, libunwind, libc++abi, libc++ over APE), able
+to build APE programs, C++ and Plan 9 C (`-fplan9-extensions`), later the
+tree itself. The model is 9space's gcc (toolchain/gcc): its predefined
+macros, include order, link layout and `__wrap_main` are what clang
+matches; written from their behaviour, not from gcc's sources.
+
+Sources: Rust's llvm-project (LLVM 23.1.5, Rust's archive carries clang, lld,
+compiler-rt and the C++ runtimes), branch `plan9` of toolchain/rust's
+rust.git: one series with the APE patch Rust's LLVM needed already.
+
+- **Triple**: `plan9` is an OS of its own now (`Triple::Plan9`; before it
+  parsed as an unknown OS). ELF; emulated TLS by default (9front sets no
+  `%fs`; gcc: emutls). rustc is unaffected: it sets the TLS model itself,
+  and the 386 stack alignment stays 4 (X86Subtarget gives 16 only to Linux,
+  Darwin, kFreeBSD and 64 bit), as 9front starts 386 programs.
+- **Types** (gcc's `-dM -E`, `build/ref/gcc-*.h`): 386 `size_t`,
+  `ptrdiff_t`, `intptr_t` are `long`; `wint_t` unsigned; `wchar_t` int on x86,
+  unsigned on arm64; char signed on arm64 too (`DEFAULT_SIGNED_CHAR`).
+- **Driver**: APE's headers first, clang's after (as gcc: APE's stddef.h,
+  stdarg.h are the ones), extern "C" in C++; `-D_POSIX_SOURCE=
+  -D_LIMITS_EXTENSION=` unless `-nostdinc`; no PIC/PIE; the link as gcc's
+  (`-static -z noseparate-code -z max-page-size=0x1000 -z noexecstack -T
+  /$objtype/plan9.ld --wrap=main`), the libraries of clang's tree
+  (`/$objtype/clang/lib`) before APE's (`lib.gcc/ape`) and the native ones
+  (`lib.gcc`). compiler-rt is looked up in clang's tree, not in the running
+  clang's resource directory: a cross and a native clang use the same files.
+- **-fplan9-extensions**: LLVM 23 has `-fms-anonymous-structs` apart from
+  `-fms-extensions`; Plan 9's option implies it and adds the member by its
+  type's name (a lookup after the normal one fails: no new names, so no new
+  collisions) and the pointer conversion (in the assignment constraints:
+  assignment, argument, return), both breadth first through unnamed members.
+- **Pragmas**: kencc's (`varargck`, 567 in the tree; `incomplete`, `lib`,
+  `src`, `profile`, `ref`) stay unknown pragmas: ignored without a word by
+  default, warned about with `-Wunknown-pragmas` (in `-Wall`), as with gcc.
+  Silencing them would hide what is lost (format checks, a library not
+  linked); `varargck` is to become real format checking with Plan 9's verbs.
+- **Runtime**: `plan9_main.c` (`__wrap_main`); libunwind as on bare metal
+  (`LIBUNWIND_IS_BAREMETAL`: the program's `.eh_frame` between the linker
+  script's `__eh_frame_start` and `__eh_frame_end`, no `dl_iterate_phdr`);
+  libc++'s locale layer `__locale_dir/support/plan9.h` (only C's locale,
+  UTF-8).
+
+## Part 2: cross on Linux, the runtimes (2026-11-25)
+
+- `build.sh host` (clang, lld, LLVM tools; X86, AArch64; assertions on; 3442
+  steps): Rust's archive lacks `third-party/unittest`, so no LLVM tests
+  (`LLVM_INCLUDE_TESTS=OFF`); clang's lit tests are run by hand with
+  `clang -cc1 -verify` (`clang/test/Sema/plan9-extensions.c`).
+- `-dM -E` against gcc's (`build/ref/`): the types match; `__INT_FAST16/32_TYPE__`
+  differ as between gcc and clang on Linux, APE's `<stdint.h>` defines those
+  types itself. 386: clang's default CPU for an unknown OS was pentium4
+  (SSE2); `pentium` now, as gcc's `--with-arch=pentium`.
+- `-fplan9-extensions`: `MemberExpr` asserts that its name is the member's:
+  a member found by its type's name keeps the field's empty name; deeper
+  ones go through an `IndirectFieldDecl` (chain of 2 at least). Two unnamed
+  members with a member of the same name are an error (as gcc; the error at
+  the member, as clang's anonymous structs have it): only members without
+  members can be ambiguous. C23's omitted parameter names are not
+  diagnosed under it (Plan 9 C's own).
+- compiler-rt: its cmake found the host's system LLVM (`/usr/lib64/cmake/llvm`,
+  zstd as a shared library): `LLVM_CMAKE_DIR` is the host build's.
+  crtbegin/crtend need the OS in `builtin-config-ix.cmake`'s list. build.sh
+  ran a stage as `stage || fail`, where bash ignores `set -e`: a stage is a
+  job of its own now (`stage & wait`).
+- `-fno-use-cxa-atexit` by default (APE has no `__cxa_atexit`; gcc's
+  `DEFAULT_USE_CXA_ATEXIT 0`). libc++abi's probe for
+  `__cxa_thread_atexit_impl` cannot link (static try_compile) and said yes:
+  off (`LIBCXXABI_HAS_CXA_THREAD_ATEXIT_IMPL=OFF`), libc++abi's own fallback.
+- libc++ over APE: its own ctype tables (`_LIBCPP_PROVIDES_DEFAULT_RUNE_TABLE`,
+  as for musl and OpenBSD); no catopen; `std::filesystem` as on z/OS (whole
+  seconds, `remove_all` by the directory iterator: no `unlinkat`, `fdopendir`).
+- APE, fixed at the cause in the tree (main 9bd0e8eb2 and after): `ctype.h`'s
+  macros for C only (C++ wants functions); `strerror_r` declared (its buffer
+  `char *`, it was `const char *`); `struct lconv` with C99's `int_*`
+  members; the C99/POSIX additions of `math.h`, `fenv.h`, `inttypes.h`,
+  `sys/time.h` in `extern "C"` (gcc made every APE header implicitly
+  extern "C", `SYSTEM_IMPLICIT_EXTERN_C`; clang does not):
+  `scripts/find-cxx-linkage.py` lists what a header declares with C++
+  linkage. `plan9.ld`: `__eh_frame_start/_end` and `.eh_frame_hdr`
+  (`__eh_frame_hdr_start/_end`, empty without `--eh-frame-hdr`) for libunwind.
+- `std::format` needs C++20: g++ 16 defaults to gnu++20, clang 23 to
+  gnu++17; tests say `-std=gnu++20` (`-std=c++20` sets `__STRICT_ANSI__`,
+  and APE's `<math.h>` then has no `M_PI`).
