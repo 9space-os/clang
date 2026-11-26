@@ -140,3 +140,9 @@ The sysroot, runtimes and native stages first run toolchain/gcc's
 `scripts/tree-current.sh`: no APE header newer than the tree's libap.a (the
 native ld that was bfd compiled against old headers and linked against the
 wide struct stat's libap.a, 2026-11-26).
+
+tests/cross.sh for 386 and arm64 in their guests: 13/13 each. arm64 first
+failed to link c99math (no `truncl`): APE's arm64 libap had no `ceill`,
+`truncl`, `expm1l` (amd64 and 386 get them from musl's x86 assembly,
+floorl.s and expl.s, that arm64.list's C files did not replace); the tree's
+gcc 4528c462c adds musl 1.2.5's C files, merged into main, nix, riscv.
