@@ -10,7 +10,7 @@ set -e
 TOP=$(cd "$(dirname "$0")/.." && pwd)
 . "$TOP/scripts/9space-paths.sh"
 . "$TOP/scripts/lib.sh"
-export PLAN9=$(cd "${PLAN9:-$TREE}" && pwd)
+export PLAN9=$(cd "${PLAN9:-$(tree_of $objtype)}" && pwd)
 S=$TOP/build/$objtype/sysroot
 CC=("$TOP/build/host/bin/clang" --target=$TRIPLE --sysroot="$S")
 CXX=("$TOP/build/host/bin/clang++" --target=$TRIPLE --sysroot="$S")
