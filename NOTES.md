@@ -112,3 +112,31 @@ What it took:
   file by (st_dev, st_ino) and took unread headers for read ones. Fixed in APE
   (the user's decision): `ino_t` 64 bits, `dev_t` 32 (`(type<<16)|dev`), pcc(1);
   the tree, gcc's libstdc++ (cross and native) and clang's runtimes built again.
+
+## Part 4: every machine's programs, objtype= (2026-11-26)
+
+clang on 9front makes the programs of `$objtype`, as mk, 6c and 8c do
+(patch 0007: `sys::getDefaultTargetTriple` follows `$objtype`; `--target`
+still wins). Each native clang has the backends of all machines
+(`LLVM_TARGETS` in scripts/lib.sh: X86, AArch64, RISCV; 108 MB). A machine
+needs the runtimes of every objtype it builds for in `/$objtype/clang/lib`
+and `include`, beside `/$objtype/lib.gcc`: the runtimes stage now installs
+them into `out/$objtype/$objtype/clang/{lib,include}`, the native stage only
+`bin` and the resource headers (`lib/clang/N/include`).
+
+tests/native.sh: in the amd64 guest `objtype=386` and `objtype=arm64` build
+ape.c, plan9.c and eh.cc; the programs equal the cross clang's to the byte
+(those run in their own guests, tests/cross.sh); 14/14.
+
+riscv64 (open): clang's target and driver are written (Plan9TargetInfo for
+RISCV64; as 9space's gcc and the tree's riscv64/cflags.json: medany,
+`-mno-relax` and `--no-relax` unless `-mrelax`, char signed), not yet
+committed to the series. The runtimes do not build: libc++'s plan9 locale
+uses APE's `newlocale`/`locale_t`, which the riscv branch (based on gcc, not
+main) does not have yet; the user's decision: bring the riscv branch up to
+main once amd64, 386 and arm64 are done, then build and test riscv64.
+
+The sysroot, runtimes and native stages first run toolchain/gcc's
+`scripts/tree-current.sh`: no APE header newer than the tree's libap.a (the
+native ld that was bfd compiled against old headers and linked against the
+wide struct stat's libap.a, 2026-11-26).

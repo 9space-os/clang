@@ -1,9 +1,10 @@
 # 9front-clang
 
-clang and lld for 9front amd64, 386 and arm64 (targets `x86_64-unknown-plan9`,
-`i686-unknown-plan9`, `aarch64-unknown-plan9`), cross on Linux and native on
-9front, with LLVM's own runtime: compiler-rt (builtins, crtbegin/crtend,
-emutls, `__wrap_main`), libunwind, libc++abi and libc++ over APE. Programs
+clang and lld for 9front amd64, 386, arm64 and riscv64 (targets
+`x86_64-unknown-plan9`, `i686-unknown-plan9`, `aarch64-unknown-plan9`,
+`riscv64-unknown-plan9`), cross on Linux and native on 9front, with LLVM's
+own runtime: compiler-rt (builtins, crtbegin/crtend, emutls, `__wrap_main`),
+libunwind, libc++abi and libc++ over APE. Programs
 are static ELF with the same layout and ABI as 9space's gcc (`GCC_DIR`,
 toolchain/gcc): the tree's `/$objtype/plan9.ld`, APE's headers and
 libraries, System V calls; objects of both link together.
@@ -39,13 +40,15 @@ The port is in toolchain/rust's patch series `patches/llvm-project`
 ## Build
 
     ./fetch.sh                    # checks toolchain/rust's sources (its ./fetch.sh makes them)
-    ./build.sh host               # clang, lld for Linux, all three targets -> build/host
-    ./build.sh sysroot runtimes   # the tree as / and the runtimes -> build/$objtype/sysroot/$objtype/clang
-    ./build.sh native             # clang, lld for 9front -> out/$objtype/$objtype/clang
+    ./build.sh host               # clang, lld for Linux, all four targets -> build/host
+    ./build.sh sysroot runtimes   # the tree as / and the runtimes -> build/$objtype/sysroot/$objtype/clang,
+                                  # for 9front out/$objtype/$objtype/clang/{lib,include}
+    ./build.sh native             # clang, lld for 9front -> out/$objtype/$objtype/clang/bin
 
-`objtype=386` or `objtype=arm64` before the last two for those (default
-amd64). Needs the 9front tree built for that machine (`TREE`, `CC=gcc
-ARCH=$objtype build.exe`) and, for CMake's platform `Plan9`, toolchain/rust's
+`objtype=386`, `objtype=arm64` or `objtype=riscv64` before the last two for
+those (default amd64). Needs the 9front tree built for that machine (`TREE`,
+for riscv64 the riscv branch's `TREE_RISCV`; `CC=gcc ARCH=$objtype
+build.exe`) and, for CMake's platform `Plan9`, toolchain/rust's
 `cmake/Platform/Plan9.cmake`.
 
 ## Use (cross)
@@ -55,9 +58,25 @@ ARCH=$objtype build.exe`) and, for CMake's platform `Plan9`, toolchain/rust's
     build/host/bin/clang --target=x86_64-unknown-plan9 --sysroot=$S -nostdinc \
         -I$S/amd64/include -I$S/sys/include -fplan9-extensions -c prog.c   # native Plan 9 C
 
+## Use (on 9front)
+
+    bind -b /$cputype/clang/bin /bin
+    clang -O2 -o hello hello.c                    # for $objtype, as mk and 6c do
+    objtype=arm64 clang++ -O2 -o hello hello.cc   # another machine's program
+
+Each native clang has the backends of all four machines and picks the
+target by `$objtype` (the triple of `--target` when given): the binaries are
+in the machine's own `/$cputype/clang/bin`, the runtimes of each machine in
+`/$objtype/clang/lib` and `/$objtype/clang/include`, next to its
+`/$objtype/lib.gcc` and `/$objtype/include`, which the runtimes stage of
+each objtype provides.
+
 ## Tests
 
     tests/cross.sh                # in the 9front guest: toolchain/gcc's test programs (APE, native
                                   # Plan 9 C, C99, pthreads, C++ with exceptions, threads, the library)
                                   # and tests/plan9ext.c (-fplan9-extensions), built by the cross clang
+    tests/native.sh               # in the guest: the native clang builds the same tests, its objects
+                                  # are the cross clang's; with objtype= for the other machines, whose
+                                  # programs must be the cross clang's to the byte
     scripts/find-cxx-linkage.py   # what APE's headers declare with C++ linkage (none should)
