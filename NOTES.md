@@ -152,3 +152,39 @@ commit. lld writes its version into every program's .comment, and the git
 commit of toolchain/rust (where LLVM looks for one) changed between the host
 and the native builds: native.sh's objtype= programs differed from the cross
 clang's in .comment only (386, arm64 guests).
+
+## Part 5: the tree with clang (2026-11-26)
+
+The whole amd64 tree builds with clang (853 files, a worktree of main,
+`tree-clang`): libc, the libraries, programs, kernels, the LinuxKPI and its
+drivers, APE's libraries (Mesa in C and C++, Wayland, SDL3, ...), and the
+Rust programs. No object has a GCC .comment, there is no libgcc.a: the
+runtime is compiler-rt (`/$objtype/lib.gcc/$CCRT`, libclang_rt.builtins.a),
+C++'s libc++ and libunwind (wsys: `std::__1`, `__udivti3`, clang's
+`__wrap_main`).
+
+    PATH=$CLANG_DIR/build/host/bin:$PATH CC=x86_64-unknown-plan9-clang ARCH=amd64 sys/src/cmd/build/build.exe -D
+
+The target is the compiler's: on Linux by its name (`<triple>-clang`, as
+build/host/bin has them), on 9front `$objtype` (patch 0007); the manifests
+have no `--target`, so also those without cflags.json (the LinuxKPI's) get
+it. prep-objtype.sh refuses a CC that does not make Plan 9 code.
+
+What the tree needed (main and gcc, merged):
+- gcc-only flags in files per compiler, `$TOOLSET.json` (build.exe sets
+  TOOLSET from CC: gcc, clang): `/$ARCH/kernel.$TOOLSET.json` (386's stack
+  alignment: gcc's incoming/preferred=2, clang's -mstack-alignment=4; clang
+  `--no-rosegment`), `sys/src/9/$TOOLSET.json` (the volatile check under
+  either name), `/386/$TOOLSET.json`, musl's, Mesa's (vendor.py: meson's
+  gcc-only flags and defines, `sys/src/mesa/cc/gcconly-<digest>`).
+- kernels and klibs `-ffreestanding` (Plan 9's `void main`); kernel.ld's
+  .bss without its own AT (lld made a third PT_LOAD); libsec amd64's
+  displacements of 2^31 and more written signed; octal escapes where `\x`
+  ran into the next character (file.c, torrent.c, xen/dpart.c).
+- build.exe: a C++ source without its `-std=c11`.
+- ape.sh, wayland/build.sh, cargo.sh by CC's toolset (mesa/common.sh's XCC
+  & co.: toolchain/clang's cross clang with a sysroot view of the tree and
+  `/$objtype/clang`).
+- Rust: its Plan 9 target leaves the runtime to the C driver and links with
+  the C++ driver (toolchain/rust); clang's driver links libunwind always
+  (patch 0008).
