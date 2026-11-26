@@ -188,3 +188,29 @@ What the tree needed (main and gcc, merged):
 - Rust: its Plan 9 target leaves the runtime to the C driver and links with
   the C++ driver (toolchain/rust); clang's driver links libunwind always
   (patch 0008).
+
+## Part 6: 386 and arm64 with clang, every machine boots (2026-11-27)
+
+The tree builds with clang for every machine (386 842, arm64 840 files) and
+the systems boot: amd64 19/19, 386 19/19, arm64 12/12; amd64 gpu 203/203.
+
+What it took besides part 5:
+- the kernelgen steps (initcode, rebootcode, apbootstrap, the bootfs' boot)
+  compiled with the host's gcc whatever CC was; now with CC's compiler
+  (the tree's sys/src/build/lib/target.sh: clang, ld.lld --image-base=0,
+  llvm-objcopy). Their outputs of clang equal gcc's.
+- `-fplan9-extensions`: a member `struct Tag;` names the visible Tag also in
+  a record at block scope (386/vlrt.c; llvm-project 0009).
+- arm64 getfcr.S `.arch_extension fp` (LLVM's assembler refuses fpcr/fpsr
+  under the kernel's -mgeneral-regs-only).
+- An LLVM bug (llvm-project 0011, found by the build-9space-on-itself
+  session with gdb): AArch64 selected a read of a reserved register (a
+  global register variable, -ffixed-x26: the kernel's `up`) as a pseudo
+  that named the register only as an immediate; the schedulers then moved
+  a later write above the read. schedinit set up = nil before up->mach =
+  nil, a store to 0, and the fault, with up nil, ran down the Mach stack
+  ("kenter: 0 stack bytes left"). Now a CopyFromReg; llc test
+  CodeGen/AArch64/read-register-reserved-order.ll.
+- `-no-pie` accepted silently (rustc passes it; llvm-project 0010).
+
+`-D` does not see a new compiler: after a compiler fix, remove the objects.
