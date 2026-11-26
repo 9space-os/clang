@@ -86,3 +86,29 @@ rust.git: one series with the APE patch Rust's LLVM needed already.
 - `std::format` needs C++20: g++ 16 defaults to gnu++20, clang 23 to
   gnu++17; tests say `-std=gnu++20` (`-std=c++20` sets `__STRICT_ANSI__`,
   and APE's `<math.h>` then has no `M_PI`).
+
+## Part 3: native (2026-11-26)
+
+`build.sh native`: clang and lld for 9front, built by the cross clang
+against libc++ (LLVM_ENABLE_LIBCXX), static, tablegens from build/host,
+`CLANG_RESOURCE_DIR` absolute (`/$objtype/clang/lib/clang/N`: the binary is
+run as /bin/clang); 88 MB and 57 MB stripped. Plan 9 has no symbolic links:
+`clang++`, `clang-cpp`, `ld.lld` are rc scripts (an argument with `=` quoted:
+rc takes `=` for an assignment). tests/native.sh 8/8 in the guest; the
+objects equal the cross clang's (`-fno-ident`: `.comment` names the commit
+the build was configured at).
+
+What it took:
+- libc++abi's `__cxa_thread_atexit` (thread_local destructors) only for Linux
+  and Fuchsia: Plan 9 too (patch 0006).
+- `getMainExecutable`: realpath(argv[0]) failed for a bare `clang` (rc gives
+  argv[0] as typed): clang re-execs itself (the crash report's `clang -E`)
+  and looks for ld.lld beside itself; now looked up in rc's `$path`, which
+  APE gives as `path` with `\001` between the elements (patch 0005).
+- lld: the tree's objects have zlib-compressed debug sections: zlib is APE's
+  (`LLVM_ENABLE_ZLIB=FORCE_ON`, `lib.gcc/ape/libz.a`).
+- C++ failed natively only: libc++'s headers were skipped. APE's `ino_t` and
+  `dev_t` were 16 bits and `dirtostat.c` cut `qid.path` to them; clang knows a
+  file by (st_dev, st_ino) and took unread headers for read ones. Fixed in APE
+  (the user's decision): `ino_t` 64 bits, `dev_t` 32 (`(type<<16)|dev`), pcc(1);
+  the tree, gcc's libstdc++ (cross and native) and clang's runtimes built again.

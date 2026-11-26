@@ -106,6 +106,59 @@ stage_runtimes() {
 	(cd "$B" && ninja install)
 }
 
+# clang and lld that run on 9front, built by the cross clang against the
+# runtimes (libc++ over APE), static; the tablegens are the host build's;
+# zlib is APE's (the tree's objects have zlib-compressed debug sections).
+# Installed as the tree /$objtype/clang (out/$objtype/$objtype/clang): bin,
+# lib/clang/N (headers, compiler-rt), include/c++/v1, lib (libc++ & co.).
+# Plan 9 has no symbolic links: clang++, clang-cpp and ld.lld are rc scripts.
+stage_native() {
+	local B=$TOP/build/$objtype/native O=$TOP/out/$objtype V
+	V=$("$CLANG9HOST/bin/clang" -dumpversion); V=${V%%.*}
+	mkdir -p "$B"
+	conf "$B" "$LLVM/llvm" "${CROSS[@]}" \
+		-DLLVM_ENABLE_PROJECTS="clang;lld" \
+		-DLLVM_TARGETS_TO_BUILD="$(case $objtype in arm64) echo AArch64 ;; *) echo X86 ;; esac)" \
+		-DLLVM_HOST_TRIPLE=$TRIPLE -DLLVM_DEFAULT_TARGET_TRIPLE=$TRIPLE \
+		-DLLVM_NATIVE_TOOL_DIR="$CLANG9HOST/bin" \
+		-DCMAKE_INSTALL_PREFIX=/$objtype/clang \
+		-DCLANG_RESOURCE_DIR=/$objtype/clang/lib/clang/$V \
+		-DLLVM_ENABLE_LIBCXX=ON \
+		-DLLVM_ENABLE_THREADS=ON \
+		-DLLVM_ENABLE_ZLIB=FORCE_ON \
+		-DZLIB_LIBRARY="$CLANG9SYSROOT/$objtype/lib.gcc/ape/libz.a" \
+		-DZLIB_INCLUDE_DIR="$CLANG9SYSROOT/sys/include/ape" \
+		-DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF \
+		-DLLVM_ENABLE_LIBEDIT=OFF -DLLVM_ENABLE_LIBPFM=OFF -DLLVM_ENABLE_BINDINGS=OFF \
+		-DLLVM_ENABLE_TERMINFO=OFF -DLLVM_ENABLE_FFI=OFF \
+		-DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF \
+		-DLLVM_INCLUDE_DOCS=OFF -DLLVM_INCLUDE_UTILS=OFF -DLLVM_BUILD_UTILS=OFF \
+		-DLLVM_ENABLE_PIC=OFF -DLLVM_ENABLE_ASSERTIONS=OFF -DLLVM_ENABLE_PLUGINS=OFF \
+		-DLLVM_ENABLE_BACKTRACES=OFF -DLLVM_ENABLE_CRASH_OVERRIDES=OFF \
+		-DLLVM_ENABLE_ONDISK_CAS=OFF -DCMAKE_DISABLE_FIND_PACKAGE_Backtrace=ON \
+		-DCLANG_ENABLE_STATIC_ANALYZER=OFF -DCLANG_ENABLE_OBJC_REWRITER=OFF \
+		-DCLANG_PLUGIN_SUPPORT=OFF -DCLANG_BUILD_TOOLS=OFF -DLLVM_BUILD_TOOLS=OFF \
+		-DCMAKE_THREAD_LIBS_INIT= -DCMAKE_HAVE_THREADS_LIBRARY=1 -DCMAKE_USE_PTHREADS_INIT=1 \
+		-DThreads_FOUND=TRUE -DCMAKE_HAVE_LIBC_PTHREAD=1
+	(cd "$B" && ninja -j${JOBS:-10} clang lld)
+	rm -rf "$O/$objtype/clang"
+	mkdir -p "$O/$objtype/clang/bin"
+	cp "$B/bin/clang-$V" "$O/$objtype/clang/bin/clang"
+	cp "$B/bin/lld" "$O/$objtype/clang/bin/lld"
+	"$CLANG9HOST/bin/llvm-strip" "$O/$objtype/clang/bin/clang" "$O/$objtype/clang/bin/lld"
+	local w
+	# (rc: an argument with = in it is quoted)
+	for w in "clang++:clang '--driver-mode=g++'" "clang-cpp:clang '--driver-mode=cpp'" "ld.lld:lld -flavor gnu"; do
+		printf '#!/bin/rc\n# clang'"'"'s tree has no links: %s is %s\nexec /%s/clang/bin/%s $*\n' \
+			"${w%%:*}" "${w#*:}" "$objtype" "${w#*:}" > "$O/$objtype/clang/bin/${w%%:*}"
+		chmod +x "$O/$objtype/clang/bin/${w%%:*}"
+	done
+	# the resource directory (clang's headers), the runtimes and libc++'s headers
+	mkdir -p "$O/$objtype/clang/lib/clang/$V"
+	cp -r "$CLANG9HOST/lib/clang/$V/include" "$O/$objtype/clang/lib/clang/$V/"
+	cp -r "$CLANG9SYSROOT/$objtype/clang/lib" "$CLANG9SYSROOT/$objtype/clang/include" "$O/$objtype/clang/"
+}
+
 case $# in 0) echo "usage: [objtype=386|arm64] ./build.sh host|sysroot|runtimes|native..." >&2; exit 1 ;; esac
 for s; do
 	case $s in
