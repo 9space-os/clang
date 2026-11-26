@@ -146,3 +146,9 @@ failed to link c99math (no `truncl`): APE's arm64 libap had no `ceill`,
 `truncl`, `expm1l` (amd64 and 386 get them from musl's x86 assembly,
 floorl.s and expl.s, that arm64.list's C files did not replace); the tree's
 gcc 4528c462c adds musl 1.2.5's C files, merged into main, nix, riscv.
+
+LLVM_APPEND_VC_REV=OFF (host and native): the version strings name no
+commit. lld writes its version into every program's .comment, and the git
+commit of toolchain/rust (where LLVM looks for one) changed between the host
+and the native builds: native.sh's objtype= programs differed from the cross
+clang's in .comment only (386, arm64 guests).
