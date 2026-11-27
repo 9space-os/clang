@@ -125,6 +125,9 @@ stage_runtimes() {
 # clang and lld that run on 9front, built by the cross clang against the
 # runtimes (libc++ over APE), static; the tablegens are the host build's;
 # zlib is APE's (the tree's objects have zlib-compressed debug sections).
+# With LLVM's binutils, the build tool's for TOOLSET=clang (sys/src/cmd/build:
+# llvm-ar, llvm-nm, llvm-objcopy; llvm-ranlib and llvm-strip copies of the
+# first and last, they take their mode from their name).
 # Installed as the tree /$objtype/clang/bin and lib/clang/N/include
 # (out/$objtype/$objtype/clang; the runtimes stage puts in lib, include).
 # The backends of all three machines: objtype= picks the target, as with mk.
@@ -159,12 +162,16 @@ stage_native() {
 		-DCLANG_PLUGIN_SUPPORT=OFF -DCLANG_BUILD_TOOLS=OFF -DLLVM_BUILD_TOOLS=OFF \
 		-DCMAKE_THREAD_LIBS_INIT= -DCMAKE_HAVE_THREADS_LIBRARY=1 -DCMAKE_USE_PTHREADS_INIT=1 \
 		-DThreads_FOUND=TRUE -DCMAKE_HAVE_LIBC_PTHREAD=1
-	(cd "$B" && ninja -j${JOBS:-10} clang lld)
+	(cd "$B" && ninja -j${JOBS:-10} clang lld llvm-ar llvm-nm llvm-objcopy)
 	rm -rf "$O/$objtype/clang/bin" "$O/$objtype/clang/lib/clang/$V/include"
 	mkdir -p "$O/$objtype/clang/bin"
 	cp "$B/bin/clang-$V" "$O/$objtype/clang/bin/clang"
 	cp "$B/bin/lld" "$O/$objtype/clang/bin/lld"
-	"$CLANG9HOST/bin/llvm-strip" "$O/$objtype/clang/bin/clang" "$O/$objtype/clang/bin/lld"
+	local t
+	for t in llvm-ar llvm-nm llvm-objcopy; do cp "$B/bin/$t" "$O/$objtype/clang/bin/$t"; done
+	cp "$B/bin/llvm-ar" "$O/$objtype/clang/bin/llvm-ranlib"
+	cp "$B/bin/llvm-objcopy" "$O/$objtype/clang/bin/llvm-strip"
+	(cd "$O/$objtype/clang/bin" && "$CLANG9HOST/bin/llvm-strip" clang lld llvm-ar llvm-nm llvm-objcopy llvm-ranlib llvm-strip)
 	local w
 	# (rc: an argument with = in it is quoted)
 	for w in "clang++:clang '--driver-mode=g++'" "clang-cpp:clang '--driver-mode=cpp'" "ld.lld:lld -flavor gnu"; do

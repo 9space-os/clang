@@ -43,7 +43,7 @@ The port is in toolchain/rust's patch series `patches/llvm-project`
     ./build.sh host               # clang, lld for Linux, all four targets -> build/host
     ./build.sh sysroot runtimes   # the tree as / and the runtimes -> build/$objtype/sysroot/$objtype/clang,
                                   # for 9front out/$objtype/$objtype/clang/{lib,include}
-    ./build.sh native             # clang, lld for 9front -> out/$objtype/$objtype/clang/bin
+    ./build.sh native             # clang, lld, llvm-ar, -nm, -objcopy (-ranlib, -strip) for 9front -> out/$objtype/$objtype/clang/bin
 
 `objtype=386`, `objtype=arm64` or `objtype=riscv64` before the last two for
 those (default amd64). Needs the 9front tree built for that machine (`TREE`,
