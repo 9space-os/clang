@@ -259,3 +259,36 @@ alignment check). amd64 gpu
 204/204. The guest and pmc tests build with the build's CC now (a clang tree
 has no libgcc.a).
 
+
+## Part 8: the system builds itself with clang (2026-11-27)
+
+`objtype=amd64 CC=clang sys/src/build/host/guest/build-self.sh` (tree main): the
+native clang, lld and LLVM's binutils of `out/amd64` build the whole tree in a
+9space guest, as `CC=x86_64-unknown-plan9-clang build.exe` does on Linux:
+857 files, check-install ok. 9769 objects are byte-identical to the Linux build
+(stripped of debug information and notes), 100 differ, none by the compiler:
+yacc's and lex's output (plan9port's yacc on Linux, the native one in the
+guest) and the programs holding it, absolute build paths in Mesa's objects
+(`/n/src9` against the tree's path), cwfs's `conf.o` (a date) and the kernel's
+`pc64.o` (the length of the bootfs it embeds).
+
+What it took:
+
+- `build.sh native` installs LLVM's binutils too: `llvm-ar`, `llvm-nm`,
+  `llvm-objcopy`, and `llvm-ranlib`, `llvm-strip` as copies (they take their mode
+  from their name; Plan 9 has no links). The build tool takes them for
+  `TOOLSET=clang`.
+- The tree's build steps for 9space (`sys/src/build/step/rc`) take compiler and
+  tools from the toolset (`lib.rc`, the rc twin of `lib/target.sh`); `cargo.rc`
+  links with clang++; `build-self.sh` and `mkself.rc` take `CC`.
+- Bugs the run found, none in the clang port: 9front's `mkrunetype.c` shifted
+  code points into an int and then read its table below its start (with
+  clang's layout a fixed point: the program never ended; upstream 0075);
+  gencmds gave `cmd/cc` a compiler's `enam.c` step; the guest lacked the tree's
+  `/sys/src` (APE's `zlib.h` includes from there) and an installed
+  `/$objtype/bin/build` (no Go in the guest); the disk image was opened before
+  the host had written it.
+- The native toolchains are relinked against APE's `libap` whenever it changes
+  (`stage-dist.sh` refuses older ones: `apefresh`).
+
+The guest has no Rust: the Rust programs are reported `norust`, as with gcc.
