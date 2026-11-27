@@ -128,13 +128,7 @@ tests/native.sh: in the amd64 guest `objtype=386` and `objtype=arm64` build
 ape.c, plan9.c and eh.cc; the programs equal the cross clang's to the byte
 (those run in their own guests, tests/cross.sh); 14/14.
 
-riscv64 (open): clang's target and driver are written (Plan9TargetInfo for
-RISCV64; as 9space's gcc and the tree's riscv64/cflags.json: medany,
-`-mno-relax` and `--no-relax` unless `-mrelax`, char signed), not yet
-committed to the series. The runtimes do not build: libc++'s plan9 locale
-uses APE's `newlocale`/`locale_t`, which the riscv branch (based on gcc, not
-main) does not have yet; the user's decision: bring the riscv branch up to
-main once amd64, 386 and arm64 are done, then build and test riscv64.
+riscv64: see part 7.
 
 The sysroot, runtimes and native stages first run toolchain/gcc's
 `scripts/tree-current.sh`: no APE header newer than the tree's libap.a (the
@@ -214,3 +208,54 @@ What it took besides part 5:
 - `-no-pie` accepted silently (rustc passes it; llvm-project 0010).
 
 `-D` does not see a new compiler: after a compiler fix, remove the objects.
+
+## Part 7: riscv64, the guest tests on every machine (2026-11-27)
+
+The riscv branch merged main (it was 941 commits behind: no APE locale for
+libc++). clang's riscv64 parts are in the series (llvm-project 0012:
+Plan9TargetInfo for RISCV64; as the tree's riscv64/cflags.json and 9space's
+gcc: code model medany, char signed, no linker relaxation, since nothing
+sets gp and jc's code uses it as its static base; Driver/plan9.c tests the
+defines and the link line). The runtimes build; tests/cross.sh 13/13 in the
+riscv64 guest. The tree builds with clang (838 files, as gcc), boots 12/12,
+guest 326/326. The native clang (build.sh native, out/riscv64) in the
+riscv64 guest: tests/native.sh 17/17 (C, C++, exceptions, libc++; the same
+code as the cross clang's; with objtype= the programs of amd64, 386 and
+arm64 equal the cross clang's to the byte).
+
+What riscv64 needed in the tree (riscv branch):
+- the toolset scheme of the other machines (`/$ARCH/$TOOLSET.json`,
+  `$CCRT`, riscv64/clang.json); the kernel's up and m as `-ffixed-x26
+  -ffixed-x27` (clang knows no `-ffixed-s10`; gcc takes both, same code);
+- plan9.ld's `__eh_frame_*` and `.eh_frame_hdr` for libunwind; APE
+  float.h with the compiler's limits (long double is a 128-bit quad: `%Lf`,
+  `strtold`); musl's ceill, truncl, expm1l, as on arm64;
+- for gcc and clang alike, red since main's tests came in: the segment
+  device in the riscv64 kernels, notify's handler per process (the kernel
+  passes a0/a1, libc's notify the plain system call), and the syscall
+  stubs' 8-byte lengths for segattach, segfree, segflush (usize).
+
+The initcode had to be placed exactly: ld.lld rounds `-Ttext` up to the
+section's alignment (amd64's 0x200028 became 0x200030, every string of the
+initcode 8 bytes off: "boot process died: 'ot'"); gen-initcode-i.sh now
+puts init9's code in a section of its own by a linker script (gcc's
+initcode unchanged byte for byte).
+
+A bug of the source that clang showed (riscv64 first, every machine
+affected): namec's `c` changes after waserror() (walk, domount take &c) and
+its handler closes it. clang inferred from walk/domount/findmount that &c
+is not captured and kept c in a register; after error()'s gotolabel it was
+up->dot or up->slash again, closed a second time, freed while in use
+(reservetest: walk's c->path nil). Found by linking gcc's kernel objects
+with one of clang's (chan.o), `#pragma clang optimize off` per function
+(findmount), then findmount weak (optimized, but no inference in its
+callers: fine). Fix in the tree: `Chan *volatile c`, walk/domount/findmount
+take a `Chan *volatile*`.
+
+The guest tests with clang on every machine: amd64 331/331, arm64 325/325,
+riscv64 326/326; 386 167 passed, four tests failed, the same as with gcc on 386
+(APE shared memory on 32 bits, the tree's open list; notify's frame
+alignment check). amd64 gpu
+204/204. The guest and pmc tests build with the build's CC now (a clang tree
+has no libgcc.a).
+
