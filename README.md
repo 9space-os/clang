@@ -30,7 +30,14 @@ The port is in toolchain/rust's patch series `patches/llvm-project`
   the member named by its type (`p->Lock`), and a pointer to a struct
   converted to a pointer to such a member (`lock(p)`), at any offset and
   depth; two candidates at the same depth are an error.
-- kencc's pragmas (`varargck`, `lib`, ...) are unknown pragmas, as with gcc:
+- `#pragma varargck` (Parse, Sema `SemaPlan9`, llvm-project patch 0013): print
+  formats checked as kencc checks them (9front's `sys/src/cmd/cc/dpchk.c`):
+  `argpos`, `type` and `flag`, each call of an `argpos` function with a literal
+  format, kencc's warnings (`format mismatch '%d' 'long', arg 2`, `more format
+  than arguments`, `more arguments than format`) under `-Wplan9-format`, part of
+  `-Wformat` and on by default (kencc's `-F`, which 9front's mkfiles pass);
+  `-Wno-plan9-format` turns them off.
+- kencc's other pragmas (`lib`, ...) are unknown pragmas, as with gcc:
   ignored, with a warning under `-Wunknown-pragmas`/`-Wall`; `#pragma lib`
   links nothing, name the libraries.
 - `compiler-rt/lib/builtins/plan9_main.c`: `__wrap_main` (the floating point
@@ -78,5 +85,6 @@ each objtype provides.
                                   # and tests/plan9ext.c (-fplan9-extensions), built by the cross clang
     tests/native.sh               # in the guest: the native clang builds the same tests, its objects
                                   # are the cross clang's; with objtype= for the other machines, whose
-                                  # programs must be the cross clang's to the byte
+                                  # programs must be the cross clang's to the byte; tests/varargck.c:
+                                  # #pragma varargck's warnings with the system's libc.h
     scripts/find-cxx-linkage.py   # what APE's headers declare with C++ linkage (none should)

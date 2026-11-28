@@ -292,3 +292,43 @@ What it took:
   (`stage-dist.sh` refuses older ones: `apefresh`).
 
 The guest has no Rust: the Rust programs are reported `norust`, as with gcc.
+
+
+## Part 9: #pragma varargck (2026-11-28)
+
+clang checks Plan 9's print formats as kencc does (llvm-project patch 0013,
+written from what `sys/src/cmd/cc/dpchk.c` does): a pragma handler for Plan 9
+targets (Parse, `PragmaVarargckHandler`, no macro expansion in the pragma, as
+kencc) and `SemaPlan9` (Sema), called from `CheckFunctionCall`.
+
+- `argpos NAME N`: calls of NAME, its N-th argument a string literal, are
+  checked; `type "FMT" TYPE[*...]`: the conversion FMT takes TYPE (`void`:
+  no argument, as `%r`, `%%`); `flag 'c'`: c is a flag.
+- A conversion's signature as kencc's getflag makes it: digits `. # u h + -`
+  and the declared flags do not count, `l` is long, `ll` vlong, `z` vlong where
+  a pointer is as wide as a vlong (long elsewhere), `*` takes an int or uint,
+  `x` and `X` are `o`; the first other character is the verb (one from 512 up
+  ends the conversion without one, as in kencc: dtracy's `%α`).
+- Types as kencc's sametype: canonical, qualifiers do not count, `void *`
+  matches any pointer at the top level. The pragma's type name is looked up at
+  file scope when a call is checked (a typedef declared after the pragma
+  counts). kencc's enums are int: an enum no wider than int is checked as int
+  (gcc and clang give an enum without negative values unsigned int), a wider
+  one by its integer type.
+- kencc's warnings and words under `-Wplan9-format` (in `-Wformat`, on by
+  default as kencc's `-F` is in 9front's mkfiles); a malformed pragma is
+  `syntax in '#pragma varargck'` (`-Wignored-pragmas`).
+- Test: `clang/test/Sema/plan9-varargck.c` (x86_64, i686, aarch64, riscv64 plan9;
+  Linux: no pragma, no warning).
+
+The whole amd64 tree with it (tree-clang at main ec670b789, `build.exe` without
+-D): 857 files, 274 warnings (cache/clang/varargck-amd64-warnings.txt; made before the enum rule, dtracy's `%α` and `%t` ones are gone since). Most are real for gcc and clang,
+whose long, size_t and ptrdiff_t are 64 bits where kencc's long is 32: `%d` for
+a `sizeof`, a pointer difference or a `ulong`; cwfs's `Timet` (s32int since the
+gcc port) for `time()`'s long; `%x` for a `char *`. Open:
+- the tree's own mismatches, to fix in the tree;
+- APE's libbio and libsec are built by 9front without `-F` (their mkfiles set
+  CFLAGS without it) but have the argpos pragmas without APE type prototypes:
+  every `%r` and `%d` there warns. The build should give such directories
+  `-Wno-plan9-format`, as their mkfiles do for kencc.
+
