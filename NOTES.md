@@ -326,7 +326,20 @@ The whole amd64 tree with it (tree-clang at main ec670b789, `build.exe` without
 whose long, size_t and ptrdiff_t are 64 bits where kencc's long is 32: `%d` for
 a `sizeof`, a pointer difference or a `ulong`; cwfs's `Timet` (s32int since the
 gcc port) for `time()`'s long; `%x` for a `char *`. Open:
-- the tree's own mismatches, to fix in the tree;
+- the tree's own mismatches, to fix in the tree. Most are 9front code, so
+  each fix is a change against `front` and goes where its cause is
+  (tree/CLAUDE.md, dist/docs/upstream.md):
+  - a mismatch kencc's own types have too, such as `%x` for a pointer, is a
+    9front bug. It goes on `upstream`, one commit each, and on `gcc`;
+  - a mismatch that exists only because gcc and clang use other type widths
+    is about the port. It goes on `gcc`, kept minimal for `git diff front gcc`.
+    Examples: `%d` for a 64-bit `sizeof`, ptrdiff_t or ulong; aan.c's enum
+    that an `LL` value makes long; cwfs's Timet;
+  - code only `main` has, such as the GPU stack, wsys or ui, is fixed on `main`.
+
+  kencc never reports the second kind, so those fixes do not go to 9front.
+  On 386 such a fix still matters: a vlong passed where the format reads a
+  long shifts every argument after it;
 - APE's libbio and libsec are built by 9front without `-F` (their mkfiles set
   CFLAGS without it) but have the argpos pragmas without APE type prototypes:
   every `%r` and `%d` there warns. The build should give such directories
