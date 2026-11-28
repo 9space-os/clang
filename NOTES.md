@@ -338,6 +338,28 @@ gcc port) for `time()`'s long; `%x` for a `char *`. Open:
   - code only `main` has, such as the GPU stack, wsys or ui, is fixed on `main`.
 
   kencc never reports the second kind, so those fixes do not go to 9front.
+
+  The amd64 list sorted this way (2026-11-28; cache/clang/varargck-sorted.md,
+  made by cache/clang/sort/; kencc's warnings from cache/cli/mkkencc.log):
+  - upstream: 10 places. tr2post's pointers for `%x`, text2post's double
+    for `%s`, p9bitpost's and cpiofs's uchar * for `%s`, and ethervgbe's
+    uintptr for `%ulx`. Kencc has the same types here, but the postscript
+    mkfiles build without `-F`, and the pc64 kernel config has no ethervgbe;
+  - gcc: 221 hits at 138 places:
+    - 87 have the same width but another type name, such as `%zd` for a
+      ptrdiff_t (long) where intptr is long long: no effect at run time;
+    - 114 pass a 64-bit value for a 32-bit conversion. Most are a `sizeof`
+      (int with kencc) or an enum that holds a ULL member, which makes the
+      whole enum 64 bits with gcc. On 386 the arguments after it shift;
+    - 19 pass a 32-bit value for a 64-bit conversion: types the port made
+      s32int (6l/7l/8l's Ieee, nusb/disk, scat, cwfs). Since that change
+      kencc warns there too, and dossrv's enum constants do the same;
+    - cifs's long double, which is 80 bits with gcc;
+  - main: 6 places (devswap, acpi, intel, p9dev). kencc also warns in two
+    main files that clang passes: wifi.c and virtiogpu.c;
+  - 29 are APE libbio/libsec (`-Wno-plan9-format`; the build is gcc's), and
+    8 were dtracy's enums, which the enum rule since removes.
+  Only amd64 was checked; the clang tree build covered no other arch.
   On 386 such a fix still matters: a vlong passed where the format reads a
   long shifts every argument after it;
 - APE's libbio and libsec are built by 9front without `-F` (their mkfiles set
