@@ -21,9 +21,9 @@ triple() {
 }
 export objtype=${objtype:-amd64}
 TRIPLE=$(triple $objtype) || exit 1
-# the 9front tree a machine's headers and libraries come from: riscv64 is
-# built in the riscv branch's (TREE_RISCV), the others in TREE
-tree_of() { case $1 in riscv64) echo "$TREE_RISCV" ;; *) echo "$TREE" ;; esac; }
+# the 9front tree a machine's headers and libraries come from: TREE (main
+# builds every arch, riscv64 too)
+tree_of() { echo "$TREE"; }
 # the backends of every clang, cross and native: all machines
 LLVM_TARGETS="X86;AArch64;RISCV"
 mkdir -p "$TOP/logs"

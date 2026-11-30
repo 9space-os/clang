@@ -14,7 +14,7 @@
 #   ./build.sh native     clang, lld that run on 9front -> out/$objtype/$objtype/clang/bin
 #
 # objtype=386, arm64 or riscv64 before any of them for those (default amd64;
-# riscv64 from the riscv branch's tree, TREE_RISCV).
+# every arch from TREE, main's tree, which builds riscv64 too).
 # Every native clang makes code for all of them (objtype= chooses, as with mk):
 # a 9front machine has the runtimes of each objtype in /$objtype/clang/lib,
 # the binaries only in its own /$cputype/clang/bin.

@@ -54,7 +54,7 @@ The port is in toolchain/rust's patch series `patches/llvm-project`
 
 `objtype=386`, `objtype=arm64` or `objtype=riscv64` before the last two for
 those (default amd64). Needs the 9front tree built for that machine (`TREE`,
-for riscv64 the riscv branch's `TREE_RISCV`; `CC=gcc ARCH=$objtype
+main's, riscv64 too; `CC=gcc ARCH=$objtype
 build.exe`) and, for CMake's platform `Plan9`, toolchain/rust's
 `cmake/Platform/Plan9.cmake`.
 
