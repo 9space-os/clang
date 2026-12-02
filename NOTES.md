@@ -367,3 +367,12 @@ gcc port) for `time()`'s long; `%x` for a `char *`. Open:
   every `%r` and `%d` there warns. The build should give such directories
   `-Wno-plan9-format`, as their mkfiles do for kencc.
 
+
+## 2026-12-02: --build-id=sha1
+
+The Plan 9 driver (ToolChains/Plan9.cpp, llvm-project 0014) passes
+`--build-id=sha1` to every link but `-r`, as gcc does (toolchain/gcc
+8478685). sha1 is used, not lld's default 8-byte id, because Mesa's hasvk
+requires 20 bytes. The tree's plan9.ld keeps the note; Mesa's plan9
+dl_iterate_phdr gives it to Mesa instead of hashing the text. Takes effect
+with a rebuilt clang.
